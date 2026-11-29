@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -35,12 +38,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,12 +58,13 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
-fun SalesScreen(repo: SaleRepository) {
+fun SalesScreen(repo: SaleRepository, onSell: (List<SaleItem>) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val items = repo.items
     var editing by remember { mutableStateOf<SaleItem?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<String>() }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -97,6 +103,21 @@ fun SalesScreen(repo: SaleRepository) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        if (items.isNotEmpty()) {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    val notListed = items.filter { !it.listed }.map { it.id }
+                    if (selected.containsAll(notListed) && notListed.isNotEmpty()) selected.clear()
+                    else { selected.clear(); selected.addAll(notListed) }
+                }) { Text("Tout sélectionner") }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = { onSell(items.filter { it.id in selected }) },
+                    enabled = selected.isNotEmpty(),
+                ) { Text("Mettre en vente (${selected.size})") }
+            }
+        }
+
         if (items.isEmpty()) {
             Text(
                 "Aucune carte pour l'instant. Scanne une carte puis appuie sur « Mettre en vente ».",
@@ -113,6 +134,10 @@ fun SalesScreen(repo: SaleRepository) {
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Checkbox(
+                        checked = item.id in selected,
+                        onCheckedChange = { c -> if (c) selected.add(item.id) else selected.remove(item.id) },
+                    )
                     AsyncImage(
                         model = item.imageUrl?.replace("/high.webp", "/low.webp"),
                         contentDescription = null,
@@ -120,6 +145,9 @@ fun SalesScreen(repo: SaleRepository) {
                     )
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(item.name, fontWeight = FontWeight.SemiBold)
+                        if (item.listed) {
+                            Text("En vente sur Cardmarket ✓", style = MaterialTheme.typography.labelSmall, color = Color(0xFF15803D))
+                        }
                         Text("${item.setName} • ${item.number}", style = MaterialTheme.typography.bodySmall)
                         Text(
                             "${item.language.uppercase()} • ${item.variant} • ${item.condition} • x${item.quantity}",
@@ -189,6 +217,9 @@ private fun EditSaleDialog(
                     IconButton(onClick = { qty++ }) { Icon(Icons.Default.Add, "Plus") }
                 }
                 TextButton(onClick = onCardmarket) { Text("Ouvrir sur Cardmarket") }
+                if (item.listed) {
+                    TextButton(onClick = { onSave(item.copy(listed = false)) }) { Text("Marquer « pas encore en vente »") }
+                }
                 TextButton(onClick = { if (confirmDelete) onDelete() else confirmDelete = true }) {
                     Text(
                         if (confirmDelete) "Confirmer la suppression" else "Retirer de la liste",

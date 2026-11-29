@@ -21,6 +21,7 @@ data class SaleItem(
     val quantity: Int,
     val suggested: Double?,
     val myPrice: Double,
+    val listed: Boolean = false,
     val addedAt: Long = System.currentTimeMillis(),
 )
 
@@ -87,7 +88,7 @@ class SaleRepository(context: Context) {
         put("id", i.id); put("cardId", i.cardId); put("name", i.name); put("setName", i.setName)
         put("number", i.number); put("imageUrl", i.imageUrl ?: ""); put("variant", i.variant); put("language", i.language)
         put("condition", i.condition); put("quantity", i.quantity)
-        put("suggested", i.suggested ?: -1.0); put("myPrice", i.myPrice); put("addedAt", i.addedAt)
+        put("suggested", i.suggested ?: -1.0); put("myPrice", i.myPrice); put("listed", i.listed); put("addedAt", i.addedAt)
     }
 
     private fun fromJson(o: JSONObject) = SaleItem(
@@ -103,6 +104,7 @@ class SaleRepository(context: Context) {
         quantity = o.optInt("quantity", 1),
         suggested = o.optDouble("suggested", -1.0).takeIf { it > 0 },
         myPrice = o.optDouble("myPrice", 0.0),
+        listed = o.optBoolean("listed", false),
         addedAt = o.optLong("addedAt"),
     )
 }

@@ -45,6 +45,14 @@ sleep 6
 adb shell input tap 800 230
 shot 07_menu_langues 3
 
+# 8. Liste avec cases à cocher + mise en vente en série (Cardmarket dans l'app)
+start --ez seed true --es tab ventes
+sleep 8
+adb shell input tap 150 470
+shot 08_selection 3
+start --ez sellDemo true
+shot 09_mise_en_vente 30
+
 adb logcat -d > shots/logcat.txt
 adb logcat -d -s PokeScan > shots/pokescan_log.txt
 exit 0

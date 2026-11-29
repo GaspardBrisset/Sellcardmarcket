@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Sell
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,6 +31,7 @@ import com.gaspard.pokescan.data.SaleRepository
 import com.gaspard.pokescan.data.TcgdexApi
 import com.gaspard.pokescan.ui.PokeScanTheme
 import com.gaspard.pokescan.ui.SalesScreen
+import com.gaspard.pokescan.ui.SellScreen
 import com.gaspard.pokescan.ui.ScannerScreen
 
 class MainActivity : ComponentActivity() {
@@ -45,15 +48,31 @@ class MainActivity : ComponentActivity() {
         val cardId = intent.getStringExtra("cardId")
         val seed = intent.getBooleanExtra("seed", false)
         val startTab = if (intent.getStringExtra("tab") == "ventes") 1 else 0
-        setContent { PokeScanTheme { App(repo, cardId, seed, startTab) } }
+        val sellDemo = intent.getBooleanExtra("sellDemo", false)
+        setContent { PokeScanTheme { App(repo, cardId, seed, startTab, sellDemo) } }
     }
 }
 
 private val DEMO_IDS = listOf("swsh3-136", "base1-4", "swsh12.5-160")
 
 @Composable
-private fun App(repo: SaleRepository, cardId: String?, seed: Boolean, startTab: Int) {
+private fun App(repo: SaleRepository, cardId: String?, seed: Boolean, startTab: Int, sellDemo: Boolean) {
     var tab by remember { mutableIntStateOf(startTab) }
+    var selling by remember { mutableStateOf<List<SaleItem>?>(null) }
+
+    LaunchedEffect(sellDemo) {
+        if (sellDemo) {
+            kotlinx.coroutines.delay(4000)
+            selling = repo.items.toList().takeIf { it.isNotEmpty() }
+        }
+    }
+
+    selling?.let { list ->
+        Box(Modifier.fillMaxSize().systemBarsPadding()) {
+            SellScreen(repo, list, onExit = { selling = null; tab = 1 })
+        }
+        return
+    }
 
     LaunchedEffect(seed) {
         if (seed && repo.items.isEmpty()) {
@@ -97,7 +116,7 @@ private fun App(repo: SaleRepository, cardId: String?, seed: Boolean, startTab: 
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 0 -> ScannerScreen(repo, cardId)
-                else -> SalesScreen(repo)
+                else -> SalesScreen(repo, onSell = { selling = it })
             }
         }
     }
