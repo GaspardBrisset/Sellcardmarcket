@@ -74,7 +74,7 @@ fun CardDetail(card: CardInfo, onAdd: (SaleItem) -> Unit, onClose: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(card.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    listOfNotNull(card.setName, card.numberLabel, card.rarity).joinToString(" • "),
+                    listOfNotNull(card.setName, card.numberLabel, card.rarity, card.lang.uppercase()).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -137,6 +137,7 @@ fun CardDetail(card: CardInfo, onAdd: (SaleItem) -> Unit, onClose: () -> Unit) {
                         number = card.numberLabel,
                         imageUrl = card.imageUrl,
                         variant = variant,
+                        language = card.lang,
                         condition = condition,
                         quantity = qty,
                         suggested = prices?.suggested,

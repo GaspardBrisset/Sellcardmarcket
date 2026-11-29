@@ -27,6 +27,7 @@ data class Prices(
 }
 
 data class CardInfo(
+    val lang: String,
     val id: String,
     val localId: String,
     val name: String,
@@ -75,8 +76,17 @@ object TcgdexApi {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    @Volatile
-    private var setsCache: List<SetBrief>? = null
+    /** Langues proposées (code TCGdex → libellé). */
+    val LANGUAGES = linkedMapOf(
+        "fr" to "Français",
+        "en" to "English",
+        "de" to "Deutsch",
+        "it" to "Italiano",
+        "es" to "Español",
+        "pt" to "Português",
+    )
+
+    private val setsCache = java.util.concurrent.ConcurrentHashMap<String, List<SetBrief>>()
 
     private suspend fun get(path: String): String? = withContext(Dispatchers.IO) {
         try {
@@ -88,9 +98,9 @@ object TcgdexApi {
         }
     }
 
-    suspend fun sets(): List<SetBrief> {
-        setsCache?.let { return it }
-        val body = get("/fr/sets") ?: return emptyList()
+    suspend fun sets(lang: String): List<SetBrief> {
+        setsCache[lang]?.let { return it }
+        val body = get("/$lang/sets") ?: return emptyList()
         val list = runCatching {
             val arr = JSONArray(body)
             (0 until arr.length()).mapNotNull { i ->
@@ -99,7 +109,7 @@ object TcgdexApi {
                 SetBrief(o.getString("id"), o.optString("name"), cc.optInt("official"), cc.optInt("total"))
             }
         }.getOrDefault(emptyList())
-        if (list.isNotEmpty()) setsCache = list
+        if (list.isNotEmpty()) setsCache[lang] = list
         return list
     }
 
@@ -122,12 +132,13 @@ object TcgdexApi {
         return if (p.isEmpty) null else p
     }
 
-    private fun parseCard(o: JSONObject, pricingOverride: JSONObject? = null): CardInfo {
+    private fun parseCard(lang: String, o: JSONObject, pricingOverride: JSONObject? = null): CardInfo {
         val set = o.optJSONObject("set")
         val v = o.optJSONObject("variants")
         val cm = (pricingOverride ?: o.optJSONObject("pricing"))?.optJSONObject("cardmarket")
         val image = o.optString("image").takeIf { it.isNotBlank() }?.let { "$it/high.webp" }
         return CardInfo(
+            lang = lang,
             id = o.getString("id"),
             localId = o.optString("localId"),
             name = o.optString("name"),
@@ -146,29 +157,30 @@ object TcgdexApi {
     }
 
     /** Si la fiche française n'a pas de prix, on reprend ceux de la fiche anglaise (même id). */
-    private suspend fun withPricing(o: JSONObject): CardInfo {
-        val card = parseCard(o)
-        if (card.standard != null || card.holo != null) return card
+    /** Si la fiche n'a pas de prix dans cette langue, on reprend ceux de la fiche anglaise (même id). */
+    private suspend fun withPricing(lang: String, o: JSONObject): CardInfo {
+        val card = parseCard(lang, o)
+        if (card.standard != null || card.holo != null || lang == "en") return card
         val en = get("/en/cards/${card.id}") ?: return card
         val pricing = runCatching { JSONObject(en).optJSONObject("pricing") }.getOrNull() ?: return card
-        return parseCard(o, pricing)
+        return parseCard(lang, o, pricing)
     }
 
-    suspend fun card(id: String): CardInfo? {
-        val body = get("/fr/cards/$id") ?: get("/en/cards/$id") ?: return null
+    suspend fun card(id: String, lang: String): CardInfo? {
+        val body = get("/$lang/cards/$id") ?: return null
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        return runCatching { withPricing(json) }.getOrNull()
+        return runCatching { withPricing(lang, json) }.getOrNull()
     }
 
-    private suspend fun cardInSet(setId: String, localId: String): CardInfo? {
-        val body = get("/fr/sets/$setId/$localId") ?: return null
+    private suspend fun cardInSet(lang: String, setId: String, localId: String): CardInfo? {
+        val body = get("/$lang/sets/$setId/$localId") ?: return null
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        return runCatching { withPricing(json) }.getOrNull()
+        return runCatching { withPricing(lang, json) }.getOrNull()
     }
 
     /** Cherche une carte par son numéro imprimé (ex. 25 et 165 pour « 025/165 »). */
-    suspend fun findByNumber(number: String, total: Int): List<CardInfo> = coroutineScope {
-        val all = sets()
+    suspend fun findByNumber(number: String, total: Int, lang: String): List<CardInfo> = coroutineScope {
+        val all = sets(lang)
         var candidates = all.filter { it.official == total }
         if (candidates.isEmpty()) candidates = all.filter { it.total == total }
         candidates = candidates.takeLast(20)
@@ -177,7 +189,7 @@ object TcgdexApi {
         candidates.map { s ->
             async {
                 for (lid in ids) {
-                    val c = cardInSet(s.id, lid)
+                    val c = cardInSet(lang, s.id, lid)
                     if (c != null) return@async c
                 }
                 null
@@ -185,9 +197,9 @@ object TcgdexApi {
         }.awaitAll().filterNotNull().reversed()
     }
 
-    suspend fun searchByName(query: String): List<CardBrief> {
+    suspend fun searchByName(query: String, lang: String): List<CardBrief> {
         val q = URLEncoder.encode(query.trim(), "UTF-8")
-        val body = get("/fr/cards?name=$q") ?: return emptyList()
+        val body = get("/$lang/cards?name=$q") ?: return emptyList()
         return runCatching {
             val arr = JSONArray(body)
             (0 until minOf(arr.length(), 60)).map { i ->

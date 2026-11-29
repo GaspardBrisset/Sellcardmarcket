@@ -16,6 +16,7 @@ data class SaleItem(
     val number: String,
     val imageUrl: String?,
     val variant: String,
+    val language: String = "fr",
     val condition: String,
     val quantity: Int,
     val suggested: Double?,
@@ -26,6 +27,7 @@ data class SaleItem(
 /** Liste « À vendre », enregistrée sur le téléphone (fichier JSON privé de l'app). */
 class SaleRepository(context: Context) {
     private val file = File(context.filesDir, "ventes.json")
+    private val prefs = context.getSharedPreferences("pokescan", Context.MODE_PRIVATE)
     val items = mutableStateListOf<SaleItem>()
 
     init {
@@ -59,16 +61,21 @@ class SaleRepository(context: Context) {
         }
     }
 
+    /** Langue des cartes choisie dans le scanner (mémorisée). */
+    var language: String
+        get() = prefs.getString("lang", "fr") ?: "fr"
+        set(v) { prefs.edit().putString("lang", v).apply() }
+
     fun remove(id: String) {
         items.removeAll { it.id == id }
         save()
     }
 
     fun toCsv(): String {
-        val sb = StringBuilder("Nom;Extension;Numéro;Variante;État;Quantité;Prix conseillé (€);Mon prix (€)\n")
+        val sb = StringBuilder("Nom;Extension;Numéro;Langue;Variante;État;Quantité;Prix conseillé (€);Mon prix (€)\n")
         items.forEach {
             sb.append(listOf(
-                it.name, it.setName, it.number, it.variant, it.condition, it.quantity.toString(),
+                it.name, it.setName, it.number, TcgdexApi.LANGUAGES[it.language] ?: it.language, it.variant, it.condition, it.quantity.toString(),
                 it.suggested?.let { p -> String.format(Locale.FRANCE, "%.2f", p) } ?: "",
                 String.format(Locale.FRANCE, "%.2f", it.myPrice),
             ).joinToString(";") { s -> s.replace(";", ",") }).append('\n')
@@ -78,7 +85,7 @@ class SaleRepository(context: Context) {
 
     private fun toJson(i: SaleItem) = JSONObject().apply {
         put("id", i.id); put("cardId", i.cardId); put("name", i.name); put("setName", i.setName)
-        put("number", i.number); put("imageUrl", i.imageUrl ?: ""); put("variant", i.variant)
+        put("number", i.number); put("imageUrl", i.imageUrl ?: ""); put("variant", i.variant); put("language", i.language)
         put("condition", i.condition); put("quantity", i.quantity)
         put("suggested", i.suggested ?: -1.0); put("myPrice", i.myPrice); put("addedAt", i.addedAt)
     }
@@ -91,6 +98,7 @@ class SaleRepository(context: Context) {
         number = o.optString("number"),
         imageUrl = o.optString("imageUrl").takeIf { it.isNotBlank() },
         variant = o.optString("variant", CardInfo.VARIANT_NORMAL),
+        language = o.optString("language", "fr"),
         condition = o.optString("condition", "NM"),
         quantity = o.optInt("quantity", 1),
         suggested = o.optDouble("suggested", -1.0).takeIf { it > 0 },

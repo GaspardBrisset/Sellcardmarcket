@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
         //   cardId=<id TCGdex>  ouvre directement une carte
         //   seed=true           ajoute des cartes d'exemple si la liste est vide
         //   tab=ventes          ouvre l'onglet « À vendre »
+        //   lang=en             change la langue des cartes
+        intent.getStringExtra("lang")?.let { repo.language = it }
         val cardId = intent.getStringExtra("cardId")
         val seed = intent.getBooleanExtra("seed", false)
         val startTab = if (intent.getStringExtra("tab") == "ventes") 1 else 0
@@ -56,13 +58,13 @@ private fun App(repo: SaleRepository, cardId: String?, seed: Boolean, startTab: 
     LaunchedEffect(seed) {
         if (seed && repo.items.isEmpty()) {
             DEMO_IDS.forEach { id ->
-                val c = TcgdexApi.card(id) ?: return@forEach
+                val c = TcgdexApi.card(id, "fr") ?: return@forEach
                 val variant = c.variants.first()
                 val p = c.pricesFor(variant)?.suggested
                 repo.add(
                     SaleItem(
                         cardId = c.id, name = c.name, setName = c.setName, number = c.numberLabel,
-                        imageUrl = c.imageUrl, variant = variant, condition = "NM", quantity = 1,
+                        imageUrl = c.imageUrl, variant = variant, language = c.lang, condition = "NM", quantity = 1,
                         suggested = p, myPrice = p ?: 1.0,
                     )
                 )

@@ -70,7 +70,7 @@ fun SalesScreen(repo: SaleRepository) {
                     refreshing = true
                     scope.launch {
                         items.toList().forEach { item ->
-                            val c = TcgdexApi.card(item.cardId)
+                            val c = TcgdexApi.card(item.cardId, item.language)
                             val p = c?.pricesFor(item.variant)?.suggested
                             if (p != null) repo.update(item.copy(suggested = p))
                         }
@@ -122,7 +122,7 @@ fun SalesScreen(repo: SaleRepository) {
                         Text(item.name, fontWeight = FontWeight.SemiBold)
                         Text("${item.setName} • ${item.number}", style = MaterialTheme.typography.bodySmall)
                         Text(
-                            "${item.variant} • ${item.condition} • x${item.quantity}",
+                            "${item.language.uppercase()} • ${item.variant} • ${item.condition} • x${item.quantity}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -168,7 +168,7 @@ private fun EditSaleDialog(
         title = { Text(item.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${item.setName} • ${item.number} • ${item.variant}")
+                Text("${item.setName} • ${item.number} • ${item.variant} • ${TcgdexApi.LANGUAGES[item.language] ?: item.language}")
                 Text("Prix conseillé : ${euro(item.suggested)}")
                 OutlinedTextField(
                     value = priceText,

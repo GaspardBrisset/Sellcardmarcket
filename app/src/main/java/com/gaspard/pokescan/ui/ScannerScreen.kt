@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +39,9 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -91,6 +95,8 @@ fun ScannerScreen(repo: SaleRepository, initialCardId: String?) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf(HINT) }
     var showSearch by remember { mutableStateOf(false) }
+    var lang by remember { mutableStateOf(repo.language) }
+    var langMenu by remember { mutableStateOf(false) }
 
     // Anti-répétition : il faut lire 2 fois le même numéro, et on ignore un numéro introuvable pendant 6 s.
     val lastSeen = remember { arrayOfNulls<String>(1) }
@@ -105,7 +111,7 @@ fun ScannerScreen(repo: SaleRepository, initialCardId: String?) {
     LaunchedEffect(initialCardId) {
         if (initialCardId != null) {
             busy = true
-            card = TcgdexApi.card(initialCardId)
+            card = TcgdexApi.card(initialCardId, lang)
             busy = false
         }
     }
@@ -114,7 +120,7 @@ fun ScannerScreen(repo: SaleRepository, initialCardId: String?) {
         busy = true
         status = "Recherche de la carte ${d.label}…"
         scope.launch {
-            val found = TcgdexApi.findByNumber(d.number, d.total)
+            val found = TcgdexApi.findByNumber(d.number, d.total, lang)
             busy = false
             if (found.isEmpty()) {
                 failed[d.label] = System.currentTimeMillis()
@@ -148,6 +154,7 @@ fun ScannerScreen(repo: SaleRepository, initialCardId: String?) {
         )
 
         showSearch -> SearchPanel(
+            lang = lang,
             onBack = { showSearch = false },
             onOpenCard = { c -> showSearch = false; card = c },
             onChoices = { list -> showSearch = false; choices = list },
@@ -189,7 +196,27 @@ fun ScannerScreen(repo: SaleRepository, initialCardId: String?) {
                     .border(3.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(14.dp)),
             )
 
-            Row(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    FilledTonalButton(onClick = { langMenu = true }) { Text(lang.uppercase()) }
+                    DropdownMenu(expanded = langMenu, onDismissRequest = { langMenu = false }) {
+                        TcgdexApi.LANGUAGES.forEach { (code, label) ->
+                            DropdownMenuItem(
+                                text = { Text(if (code == lang) "✓ $label" else label) },
+                                onClick = {
+                                    lang = code
+                                    repo.language = code
+                                    langMenu = false
+                                    failed.clear()
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 FilledTonalIconButton(onClick = { showSearch = true }) {
                     Icon(Icons.Default.Search, contentDescription = "Chercher par nom")
                 }
@@ -272,7 +299,7 @@ private fun CameraView(active: () -> Boolean, onText: (String) -> Unit) {
 }
 
 @Composable
-private fun SearchPanel(onBack: () -> Unit, onOpenCard: (CardInfo) -> Unit, onChoices: (List<CardInfo>) -> Unit) {
+private fun SearchPanel(lang: String, onBack: () -> Unit, onOpenCard: (CardInfo) -> Unit, onChoices: (List<CardInfo>) -> Unit) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<CardBrief>>(emptyList()) }
@@ -288,7 +315,7 @@ private fun SearchPanel(onBack: () -> Unit, onOpenCard: (CardInfo) -> Unit, onCh
         scope.launch {
             val d = CardTextParser.detect(q)
             if (d != null) {
-                val found = TcgdexApi.findByNumber(d.number, d.total)
+                val found = TcgdexApi.findByNumber(d.number, d.total, lang)
                 busy = false
                 when (found.size) {
                     0 -> message = "Aucune carte ${d.label}."
@@ -296,7 +323,7 @@ private fun SearchPanel(onBack: () -> Unit, onOpenCard: (CardInfo) -> Unit, onCh
                     else -> onChoices(found)
                 }
             } else {
-                results = TcgdexApi.searchByName(q)
+                results = TcgdexApi.searchByName(q, lang)
                 busy = false
                 message = if (results.isEmpty()) "Aucun résultat." else "${results.size} résultats"
             }
@@ -306,7 +333,7 @@ private fun SearchPanel(onBack: () -> Unit, onOpenCard: (CardInfo) -> Unit, onCh
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Retour") }
-            Text("Recherche manuelle", style = MaterialTheme.typography.titleLarge)
+            Text("Recherche (${TcgdexApi.LANGUAGES[lang]})", style = MaterialTheme.typography.titleLarge)
         }
         OutlinedTextField(
             value = query,
@@ -330,7 +357,7 @@ private fun SearchPanel(onBack: () -> Unit, onOpenCard: (CardInfo) -> Unit, onCh
                         .clickable {
                             busy = true
                             scope.launch {
-                                val c = TcgdexApi.card(b.id)
+                                val c = TcgdexApi.card(b.id, lang)
                                 busy = false
                                 if (c != null) onOpenCard(c) else message = "Impossible de charger cette carte."
                             }

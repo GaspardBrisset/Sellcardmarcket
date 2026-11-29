@@ -35,5 +35,15 @@ adb shell input text "Pikachu"
 adb shell input keyevent 66
 shot 05_recherche 12
 
+# 6. Fiche en anglais (langue changée)
+start --es lang en --es cardId swsh3-136
+shot 06_fiche_anglais 15
+
+# 7. Menu des langues
+start --es lang fr
+sleep 6
+adb shell input tap 800 230
+shot 07_menu_langues 3
+
 adb logcat -d > shots/logcat.txt
 exit 0
