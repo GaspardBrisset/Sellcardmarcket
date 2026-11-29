@@ -37,7 +37,9 @@
   }
 
   // 1. Page de connexion
-  if (document.querySelector("input[type=password]") && !byName(/price/i).length) {
+  var bodyText = (document.body && document.body.innerText) || "";
+  if ((document.querySelector("input[type=password]") && !byName(/price/i).length) ||
+      (bodyText.length < 400 && /log ?in|connect/i.test(bodyText))) {
     return "login";
   }
 

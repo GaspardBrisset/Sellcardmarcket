@@ -100,6 +100,8 @@ fun SellScreen(repo: SaleRepository, items: List<SaleItem>, onExit: () -> Unit) 
     var done by remember { mutableIntStateOf(0) }
     val webHolder = remember { arrayOfNulls<WebView>(1) }
     val submittedFlag = remember { booleanArrayOf(false) }
+    // Connexion : on affiche la page d'accueil Cardmarket, puis on reprend la carte une fois connecté.
+    val awaitingLogin = remember { booleanArrayOf(false) }
 
     LaunchedEffect(items) {
         // Cardmarket nomme les cartes en anglais : on récupère le nom anglais de chacune.
@@ -117,6 +119,17 @@ fun SellScreen(repo: SaleRepository, items: List<SaleItem>, onExit: () -> Unit) 
         val web = webHolder[0] ?: return
         web.evaluateJavascript(script.replace("__ITEM__", itemJson(job))) { raw ->
             val r = raw?.trim('"') ?: ""
+            if (r == "login" && !awaitingLogin[0]) {
+                awaitingLogin[0] = true
+                status = "Connecte-toi à ton compte Cardmarket (une seule fois), en haut de la page."
+                web.loadUrl("https://www.cardmarket.com/fr/Pokemon")
+                return@evaluateJavascript
+            }
+            if (r != "login" && awaitingLogin[0]) {
+                awaitingLogin[0] = false
+                web.loadUrl(searchUrl(job))
+                return@evaluateJavascript
+            }
             status = when {
                 r.startsWith("filled") -> "Formulaire rempli ✓ Vérifie puis appuie sur le bouton de mise en vente de Cardmarket."
                 r == "navigating" -> "Carte trouvée, ouverture de sa page…"
@@ -196,7 +209,10 @@ fun SellScreen(repo: SaleRepository, items: List<SaleItem>, onExit: () -> Unit) 
             }
             Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { runFill() }) { Text("Remplir") }
+                OutlinedButton(onClick = {
+                    val url = webHolder[0]?.url ?: ""
+                    if (url.contains("/Products/")) runFill() else currentState?.let { webHolder[0]?.loadUrl(searchUrl(it)) }
+                }) { Text("Remplir") }
                 TextButton(onClick = { goTo(index + 1) }) { Text("Passer") }
                 Button(onClick = { markListedAndNext() }) { Text("Suivante ✓") }
             }
