@@ -91,9 +91,11 @@ object TcgdexApi {
     private suspend fun get(path: String): String? = withContext(Dispatchers.IO) {
         try {
             client.newCall(Request.Builder().url(BASE + path).build()).execute().use { r ->
+                if (!r.isSuccessful) android.util.Log.w("PokeScan", "HTTP ${r.code} $path")
                 if (r.isSuccessful) r.body?.string() else null
             }
         } catch (e: Exception) {
+            android.util.Log.w("PokeScan", "Erreur réseau $path : $e")
             null
         }
     }
@@ -169,7 +171,9 @@ object TcgdexApi {
     suspend fun card(id: String, lang: String): CardInfo? {
         val body = get("/$lang/cards/$id") ?: return null
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        return runCatching { withPricing(lang, json) }.getOrNull()
+        return runCatching { withPricing(lang, json) }
+            .onFailure { android.util.Log.w("PokeScan", "Lecture carte $id ($lang) : $it") }
+            .getOrNull()
     }
 
     private suspend fun cardInSet(lang: String, setId: String, localId: String): CardInfo? {
